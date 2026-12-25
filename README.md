@@ -39,20 +39,23 @@ Nothing in the app is specific to one brand or model. It has been tested on **on
 If Memory Integrity is on, leave it on. It protects Windows, and that matters more than this feature.
 
 ## Install
-The installer is one small file. It installs for your account only, so it does not need administrator approval. You build it with the compiler that is already part of 64-bit Windows:
+1. Download **`WindowsLaptopChargeDiagnosticSetup.exe`** from the [latest release](https://github.com/GetCircuitBent/Windows-Laptop-Charge-Diagnostic/releases/latest).
+2. Open it and press **Install**.
 
-1. Download this repo and unzip it.
-2. In PowerShell, from that folder, run:
+It installs for your account only, so it does not need administrator approval. The app is then in the Start menu.
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\build.ps1
-   ```
+The installer is not signed, so Windows may show "Windows protected your PC." To continue, select **More info**, then **Run anyway**. Each release lists the file's SHA-256 checksum, so you can confirm that your download is intact.
 
-3. Open `WindowsLaptopChargeDiagnosticSetup.exe` and press **Install**.
+To remove the app, use **Apps** in Windows Settings. Uninstalling leaves any files you added, such as ThrottleStop.
 
-The app is then in the Start menu. To remove it, use **Apps** in Windows Settings. Uninstalling leaves any files you added, such as ThrottleStop.
+### Build It Yourself
+The app and its installer build with the compiler that is already part of 64-bit Windows. Download this repo, unzip it, and run this in PowerShell from that folder:
 
-To run the app without installing it, open `ChargeDiagnostic.exe` instead.
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+To run the app without installing it, open `ChargeDiagnostic.exe`.
 
 ## Set Up Remove Throttling (Optional)
 > [!WARNING]
