@@ -1,7 +1,7 @@
 # Windows Laptop Charge Diagnostic
 A small app for Windows laptops that are plugged in but slow, not charging, or both. It shows what the charger, battery, and CPU are doing right now, and it helps clear the throttling.
 
-![The app showing a throttled laptop, using simulated readings](Images/Throttled.png)
+![The app showing a throttled laptop, using simulated readings](assets/throttled.png)
 
 Some laptops slow the CPU sharply and refuse to charge when they cannot identify the charger. The cause can be the charger, the charging port, its cable, or the motherboard. Windows gives no clear sign of it, so the laptop just seems slow.
 
@@ -28,7 +28,7 @@ The Remove Throttling button changes to match the laptop:
 | Feature | Works On |
 |---|---|
 | Status display and Replug Guide | Windows laptops that report battery status to Windows, any brand |
-| Remove Throttling | Intel Core processors, 11th generation and older, with Windows Memory Integrity off |
+| Remove Throttling | 11th Gen Intel Core processors and older, with Windows Memory Integrity off |
 
 - **Windows 10:** tested
 - **Windows 11:** should work, but has not been tested
@@ -52,7 +52,7 @@ There is nothing to install. The app builds with the compiler that is already pa
 
 ## Set Up Remove Throttling (Optional)
 > [!WARNING]
-> ThrottleStop's driver has a known security flaw, [CVE-2025-7771](https://nvd.nist.gov/vuln/detail/CVE-2025-7771), that malware has used. We have not found a confirmed fix. The slowdown signal it turns off, BD PROCHOT, can also be a real overheating or power warning. Use it only as a stopgap.
+> ThrottleStop's driver has a known security flaw, [CVE-2025-7771](https://nvd.nist.gov/vuln/detail/CVE-2025-7771), that malware has used. We have not found a confirmed fix. The slowdown signal it turns off, BD PROCHOT (bidirectional processor hot), can also be a real overheating or power warning. Use it only as a stopgap.
 
 ThrottleStop is not included here.
 
@@ -66,6 +66,10 @@ Restarting Windows turns the signal back on. Other Windows security features may
 - Remove Throttling has not yet been tested on a laptop that was actually throttled.
 - The app treats a CPU speed that stays completely flat as throttled. A Windows power plan that caps the CPU speed can look the same.
 - Windows can take a few minutes to update the battery reading.
+
+## Credits
+- [ThrottleStop](https://www.techpowerup.com/download/techpowerup-throttlestop/) is made by Kevin Glynn and published by TechPowerUp. It is not part of this project.
+- The app uses the fonts VCR OSD Mono and Saira. Saira is licensed under the [SIL Open Font License 1.1](assets/fonts/Saira-OFL.txt).
 
 ---
 

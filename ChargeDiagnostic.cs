@@ -1,4 +1,4 @@
-// Windows Laptop Charge Diagnostic: live plug, charging and CPU throttle status.
+// Windows Laptop Charge Diagnostic: live plug, charging, and CPU throttle status.
 // Copyright (C) 2026 Get Circuit Bent LLC. Licensed under the GNU General Public License v3.0.
 // The app itself changes no settings and loads no drivers. Remove Throttling starts a
 // separate copy of ThrottleStop, only after the user confirms.
@@ -9,9 +9,11 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Drawing.Text;
 using System.IO;
 using System.Linq;
 using System.Management;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.ComponentModel;
@@ -40,7 +42,7 @@ static class Logic
         return avg < 95 ? avg : 0;
     }
 
-    // Intel Core processors from the 1st through the 11th generation, by CPUID family 6 model.
+    // Intel Core processors from the 1st through the 11th Gen, by CPUID family 6 model.
     // Newer ones usually do not let software ignore BD PROCHOT. Unknown models count as unsupported.
     static readonly int[] Models = {
         0x1A, 0x1E, 0x1F, 0x25, 0x2C, 0x2A, 0x2D, 0x3A, 0x3E, 0x3C, 0x3F, 0x45, 0x46, 0x3D, 0x47,
@@ -49,10 +51,10 @@ static class Logic
     // Why Remove Throttling cannot work on this computer, or null when nothing rules it out.
     public static string Blocker(string vendor, string identifier, bool memoryIntegrity)
     {
-        if (vendor != "GenuineIntel") return "It needs an Intel processor.";
+        if (vendor != "GenuineIntel") return "it needs an Intel processor.";
         var m = System.Text.RegularExpressions.Regex.Match(identifier ?? "", @"Family (\d+) Model (\d+)");
         if (!m.Success || m.Groups[1].Value != "6" || !Models.Contains(int.Parse(m.Groups[2].Value)))
-            return "It needs an Intel Core processor, 11th generation or older.";
+            return "it needs an 11th Gen Intel Core processor or older.";
         if (memoryIntegrity) return "Windows Memory Integrity is on and can block it.";
         return null;
     }
@@ -101,7 +103,7 @@ class Guide
             case Step.Unplug: return "Save your work, then unplug the charger from the laptop.";
             case Step.Wait: return "Unplugged. Wait " + Math.Max(1, (int)Math.Ceiling(5 - secs)) + "...";
             case Step.Plug: return "Plug it back in firmly, then let go.";
-            case Step.Check: return "Hands off. Checking for " + Math.Max(1, (int)Math.Ceiling(20 - secs)) + " more seconds...";
+            case Step.Check: return "Hands off. Checking: " + Math.Max(1, (int)Math.Ceiling(20 - secs)) + "...";
             case Step.Fixed: return "It worked. The throttling is gone.";
             case Step.Failed: return "Still not right. Try the replug again.";
         }
@@ -109,14 +111,40 @@ class Guide
     }
 }
 
+// Brand fonts built into the app: VCR OSD Mono for labels and readouts, Saira for messages.
+static class Fonts
+{
+    static readonly PrivateFontCollection all = new PrivateFontCollection();
+    public static readonly FontFamily Header = Load("VCR_OSD_MONO.ttf", "VCR OSD Mono");
+    public static readonly FontFamily Body = Load("Saira-Regular.ttf", "Saira");
+
+    static FontFamily Load(string file, string name)
+    {
+        try
+        {
+            using (Stream s = typeof(Fonts).Assembly.GetManifestResourceStream(file))
+            {
+                var data = new byte[s.Length];
+                s.Read(data, 0, data.Length);
+                // Windows reads this memory for as long as the font is in use, so it is never freed.
+                IntPtr p = Marshal.AllocCoTaskMem(data.Length);
+                Marshal.Copy(data, 0, p, data.Length);
+                all.AddMemoryFont(p, data.Length);
+            }
+            return all.Families.First(f => f.Name == name);
+        }
+        catch (Exception) { return new FontFamily("Verdana"); }
+    }
+}
+
 class MainForm : Form
 {
     static readonly Color Bg = ColorTranslator.FromHtml("#1A242D");
     static readonly Color Panel = ColorTranslator.FromHtml("#283845");
+    static readonly Color Module = ColorTranslator.FromHtml("#384E60");
     static readonly Color Muted = ColorTranslator.FromHtml("#A5B0B7");
     static readonly Color Good = ColorTranslator.FromHtml("#61CE70");
     static readonly Color Warn = ColorTranslator.FromHtml("#FF4F00");
-    static readonly Color Green = ColorTranslator.FromHtml("#179E19");
 
     readonly Label plug, charge, throttle, speed, message;
     readonly Button force, replug;
@@ -134,11 +162,11 @@ class MainForm : Form
     {
         blocker = demo == "amd" ? Logic.Blocker("AuthenticAMD", "", false) : demo != null ? null : FindBlocker();
         if (demo != null) installedOverride = demo != "missing";
-        string face = FontFamily.Families.Any(f => f.Name == "Saira") ? "Saira" : "Verdana";
         Text = "Windows Laptop Charge Diagnostic";
         BackColor = Bg;
         ForeColor = Color.White;
-        Font = new Font(face, 11f);
+        Font = new Font(Fonts.Body, 11f);
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         AutoScaleMode = AutoScaleMode.None;
         ClientSize = new Size(480, 484);
         FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -150,13 +178,14 @@ class MainForm : Form
         throttle = Row("CPU Throttled To", 136);
         speed = Row("CPU Speed Now", 196);
 
-        force = MakeButton("Remove Throttling", 264, face);
+        force = MakeButton("Remove Throttling", 264);
         force.Click += delegate { OnForce(); };
         SetForce(Logic.ForceState(blocker, Installed(), 0));
-        replug = MakeButton("Replug Guide", 324, face);
+        replug = MakeButton("Replug Guide", 324);
         replug.Click += delegate { OnReplug(); };
 
         message = new Label();
+        message.UseCompatibleTextRendering = true;
         message.SetBounds(16, 384, 448, 92);
         message.ForeColor = Muted;
         message.TextAlign = ContentAlignment.MiddleCenter;
@@ -170,22 +199,24 @@ class MainForm : Form
         FormClosing += delegate { closing = true; };
     }
 
-    Button MakeButton(string text, int y, string face)
+    Button MakeButton(string text, int y)
     {
         var b = new Button();
         b.Text = text;
         b.SetBounds(16, y, 448, 52);
         b.FlatStyle = FlatStyle.Flat;
         b.FlatAppearance.BorderSize = 0;
-        b.BackColor = Panel;
-        b.Font = new Font(face, 13f, FontStyle.Bold);
+        b.BackColor = Module;
+        b.Font = new Font(Fonts.Header, 13f);
+        b.UseCompatibleTextRendering = true;
         // Windows draws disabled text almost black, which cannot be read on this background.
         b.Paint += delegate(object o, PaintEventArgs e)
         {
             if (b.Enabled) return;
             e.Graphics.Clear(b.BackColor);
-            TextRenderer.DrawText(e.Graphics, b.Text, b.Font, b.ClientRectangle, Color.FromArgb(110, 125, 135),
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            using (var brush = new SolidBrush(Muted))
+            using (var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                e.Graphics.DrawString(b.Text, b.Font, brush, b.ClientRectangle, center);
         };
         Controls.Add(b);
         return b;
@@ -197,7 +228,7 @@ class MainForm : Form
         force.Text = f == Logic.Force.Disabled ? "ThrottleStop Unavailable"
             : f == Logic.Force.GetTool ? "Get ThrottleStop" : "Remove Throttling";
         force.Enabled = f == Logic.Force.GetTool || f == Logic.Force.Ready;
-        force.BackColor = f == Logic.Force.Ready ? Warn : Panel;
+        force.BackColor = f == Logic.Force.Ready ? Warn : force.Enabled ? Module : Panel;
     }
 
     static string ToolPath()
@@ -238,11 +269,14 @@ class MainForm : Form
         name.ForeColor = Muted;
         name.SetBounds(12, 0, 170, 52);
         name.TextAlign = ContentAlignment.MiddleLeft;
+        name.Font = new Font(Fonts.Header, 11f);
+        name.UseCompatibleTextRendering = true;
         var value = new Label();
         value.Text = "...";
         value.SetBounds(182, 0, 254, 52);
         value.TextAlign = ContentAlignment.MiddleRight;
-        value.Font = new Font(Font, FontStyle.Bold);
+        value.Font = new Font(Fonts.Header, 11f);
+        value.UseCompatibleTextRendering = true;
         box.Controls.Add(name);
         box.Controls.Add(value);
         Controls.Add(box);
@@ -389,7 +423,7 @@ class MainForm : Form
 
 static class Program
 {
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [DllImport("user32.dll")]
     static extern bool SetProcessDPIAware();
 
     [STAThread]
