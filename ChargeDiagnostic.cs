@@ -9,7 +9,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
-using System.Drawing.Text;
 using System.IO;
 using System.Linq;
 using System.Management;
@@ -108,32 +107,6 @@ class Guide
             case Step.Failed: return "Still not right. Try the replug again.";
         }
         return null;
-    }
-}
-
-// Brand fonts built into the app: VCR OSD Mono for labels and readouts, Saira for messages.
-static class Fonts
-{
-    static readonly PrivateFontCollection all = new PrivateFontCollection();
-    public static readonly FontFamily Header = Load("VCR_OSD_MONO.ttf", "VCR OSD Mono");
-    public static readonly FontFamily Body = Load("Saira-Regular.ttf", "Saira");
-
-    static FontFamily Load(string file, string name)
-    {
-        try
-        {
-            using (Stream s = typeof(Fonts).Assembly.GetManifestResourceStream(file))
-            {
-                var data = new byte[s.Length];
-                s.Read(data, 0, data.Length);
-                // Windows reads this memory for as long as the font is in use, so it is never freed.
-                IntPtr p = Marshal.AllocCoTaskMem(data.Length);
-                Marshal.Copy(data, 0, p, data.Length);
-                all.AddMemoryFont(p, data.Length);
-            }
-            return all.Families.First(f => f.Name == name);
-        }
-        catch (Exception) { return new FontFamily("Verdana"); }
     }
 }
 

@@ -39,7 +39,7 @@ Nothing in the app is specific to one brand or model. It has been tested on **on
 If Memory Integrity is on, leave it on. It protects Windows, and that matters more than this feature.
 
 ## Install
-There is nothing to install. The app builds with the compiler that is already part of 64-bit Windows.
+The installer is one small file. It installs for your account only, so it does not need administrator approval. You build it with the compiler that is already part of 64-bit Windows:
 
 1. Download this repo and unzip it.
 2. In PowerShell, from that folder, run:
@@ -48,7 +48,11 @@ There is nothing to install. The app builds with the compiler that is already pa
    powershell -ExecutionPolicy Bypass -File .\build.ps1
    ```
 
-3. Open `ChargeDiagnostic.exe`.
+3. Open `WindowsLaptopChargeDiagnosticSetup.exe` and press **Install**.
+
+The app is then in the Start menu. To remove it, use **Apps** in Windows Settings. Uninstalling leaves any files you added, such as ThrottleStop.
+
+To run the app without installing it, open `ChargeDiagnostic.exe` instead.
 
 ## Set Up Remove Throttling (Optional)
 > [!WARNING]
@@ -57,7 +61,7 @@ There is nothing to install. The app builds with the compiler that is already pa
 ThrottleStop is not included here.
 
 1. Download ThrottleStop from [TechPowerUp](https://www.techpowerup.com/download/techpowerup-throttlestop/).
-2. Put `ThrottleStop.exe` in a folder named `ThrottleStop`, next to `ChargeDiagnostic.exe`.
+2. Put `ThrottleStop.exe` in a folder named `ThrottleStop`, next to `ChargeDiagnostic.exe`. If you used the installer, that is `%LOCALAPPDATA%\Programs\Windows Laptop Charge Diagnostic\ThrottleStop`.
 3. The first time you use the button, uncheck **BD PROCHOT** in ThrottleStop and press **Save**.
 
 Restarting Windows turns the signal back on. Other Windows security features may still stop ThrottleStop from working.
