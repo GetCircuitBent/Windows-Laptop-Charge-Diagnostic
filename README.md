@@ -22,7 +22,7 @@ The Remove Throttling button changes to match the laptop:
 | **Remove Throttling** (orange) | The CPU is throttled and ThrottleStop is ready |
 | **Remove Throttling** (gray) | Nothing to remove right now |
 | **Get ThrottleStop** | The laptop looks compatible, and ThrottleStop is the only thing missing |
-| **Throttle Disabled** | This feature cannot be used on this laptop; the app says why |
+| **ThrottleStop Unavailable** | This feature cannot be used on this laptop; the app says why |
 
 ## Compatibility
 | Feature | Works On |

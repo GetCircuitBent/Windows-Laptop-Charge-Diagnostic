@@ -194,7 +194,7 @@ class MainForm : Form
     void SetForce(Logic.Force f)
     {
         state = f;
-        force.Text = f == Logic.Force.Disabled ? "Throttle Disabled"
+        force.Text = f == Logic.Force.Disabled ? "ThrottleStop Unavailable"
             : f == Logic.Force.GetTool ? "Get ThrottleStop" : "Remove Throttling";
         force.Enabled = f == Logic.Force.GetTool || f == Logic.Force.Ready;
         force.BackColor = f == Logic.Force.Ready ? Warn : Panel;
@@ -327,7 +327,7 @@ class MainForm : Form
         else if (Logic.ChargeFault(r)) message.Text = "Plugged in but not charging. Try the Replug Guide.";
         else if (cpu.Count >= Logic.Window) message.Text = "Everything looks normal.";
         else return;
-        if (blocker != null && step == null) message.Text += "\nThrottle Disabled: " + blocker;
+        if (blocker != null && step == null) message.Text += "\nThrottleStop Unavailable: " + blocker;
     }
 
     void OnReplug()
