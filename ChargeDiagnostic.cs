@@ -1,9 +1,9 @@
-// Intel Laptop Charge Diagnostic: live plug, charging and CPU throttle status.
+// Windows Laptop Charge Diagnostic: live plug, charging and CPU throttle status.
 // Copyright (C) 2026 Get Circuit Bent LLC. Licensed under the GNU General Public License v3.0.
 // The app itself changes no settings and loads no drivers. Remove Throttling starts a
 // separate copy of ThrottleStop, only after the user confirms.
 // Build with build.ps1. "--selftest <file>" checks the logic. "--shot <png> [demo]" renders the window.
-// "--demo" opens the window with a simulated throttle.
+// "--demo [amd|missing]" opens the window with a simulated throttle; the same words work after "--shot <png>".
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -40,8 +40,32 @@ static class Logic
         return avg < 95 ? avg : 0;
     }
 
-    // Only offer to force the throttle off when there is one, on a processor ThrottleStop supports.
-    public static bool CanForce(double throttled, bool intel) { return throttled > 0 && intel; }
+    // Intel Core processors from the 1st through the 11th generation, by CPUID family 6 model.
+    // Newer ones usually do not let software ignore BD PROCHOT. Unknown models count as unsupported.
+    static readonly int[] Models = {
+        0x1A, 0x1E, 0x1F, 0x25, 0x2C, 0x2A, 0x2D, 0x3A, 0x3E, 0x3C, 0x3F, 0x45, 0x46, 0x3D, 0x47,
+        0x4E, 0x5E, 0x55, 0x8E, 0x9E, 0xA5, 0xA6, 0x66, 0x7D, 0x7E, 0x8C, 0x8D, 0xA7 };
+
+    // Why Remove Throttling cannot work on this computer, or null when nothing rules it out.
+    public static string Blocker(string vendor, string identifier, bool memoryIntegrity)
+    {
+        if (vendor != "GenuineIntel") return "It needs an Intel processor.";
+        var m = System.Text.RegularExpressions.Regex.Match(identifier ?? "", @"Family (\d+) Model (\d+)");
+        if (!m.Success || m.Groups[1].Value != "6" || !Models.Contains(int.Parse(m.Groups[2].Value)))
+            return "It needs an Intel Core processor, 11th generation or older.";
+        if (memoryIntegrity) return "Windows Memory Integrity is on and can block it.";
+        return null;
+    }
+
+    public enum Force { Disabled, GetTool, Waiting, Ready }
+
+    // Only point to ThrottleStop when it is the one thing missing.
+    public static Force ForceState(string blocker, bool installed, double throttled)
+    {
+        if (blocker != null) return Force.Disabled;
+        if (!installed) return Force.GetTool;
+        return throttled > 0 ? Force.Ready : Force.Waiting;
+    }
 
     public static bool ChargeFault(Reading r)
     {
@@ -96,7 +120,9 @@ class MainForm : Form
 
     readonly Label plug, charge, throttle, speed, message;
     readonly Button force, replug;
-    readonly bool intel = IsIntel();
+    readonly string blocker;
+    readonly bool? installedOverride;
+    Logic.Force state = Logic.Force.Waiting;
     DateTime forcedAt = DateTime.MinValue;
     readonly List<double> cpu = new List<double>();
     readonly Guide guide = new Guide();
@@ -104,15 +130,17 @@ class MainForm : Form
     Reading last = new Reading();
     double throttled;
 
-    public MainForm(bool live)
+    public MainForm(bool live, string demo)
     {
+        blocker = demo == "amd" ? Logic.Blocker("AuthenticAMD", "", false) : demo != null ? null : FindBlocker();
+        if (demo != null) installedOverride = demo != "missing";
         string face = FontFamily.Families.Any(f => f.Name == "Saira") ? "Saira" : "Verdana";
-        Text = "Intel Laptop Charge Diagnostic";
+        Text = "Windows Laptop Charge Diagnostic";
         BackColor = Bg;
         ForeColor = Color.White;
         Font = new Font(face, 11f);
         AutoScaleMode = AutoScaleMode.None;
-        ClientSize = new Size(480, 460);
+        ClientSize = new Size(480, 484);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -124,12 +152,12 @@ class MainForm : Form
 
         force = MakeButton("Remove Throttling", 264, face);
         force.Click += delegate { OnForce(); };
-        SetForce(false);
+        SetForce(Logic.ForceState(blocker, Installed(), 0));
         replug = MakeButton("Replug Guide", 324, face);
         replug.Click += delegate { OnReplug(); };
 
         message = new Label();
-        message.SetBounds(16, 384, 448, 68);
+        message.SetBounds(16, 384, 448, 92);
         message.ForeColor = Muted;
         message.TextAlign = ContentAlignment.MiddleCenter;
         message.Text = "Reading...";
@@ -163,17 +191,41 @@ class MainForm : Form
         return b;
     }
 
-    void SetForce(bool on)
+    void SetForce(Logic.Force f)
     {
-        force.Enabled = on;
-        force.BackColor = on ? Warn : Panel;
+        state = f;
+        force.Text = f == Logic.Force.Disabled ? "Throttle Disabled"
+            : f == Logic.Force.GetTool ? "Get ThrottleStop" : "Remove Throttling";
+        force.Enabled = f == Logic.Force.GetTool || f == Logic.Force.Ready;
+        force.BackColor = f == Logic.Force.Ready ? Warn : Panel;
     }
 
-    static bool IsIntel()
+    static string ToolPath()
     {
-        object v = Microsoft.Win32.Registry.GetValue(
-            @"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "VendorIdentifier", "");
-        return (v as string) == "GenuineIntel";
+        return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ThrottleStop", "ThrottleStop.exe");
+    }
+
+    bool Installed() { return installedOverride ?? File.Exists(ToolPath()); }
+
+    static string FindBlocker()
+    {
+        const string key = @"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0";
+        bool integrity = false;
+        try
+        {
+            using (var q = new ManagementObjectSearcher("root\\Microsoft\\Windows\\DeviceGuard",
+                "SELECT SecurityServicesRunning FROM Win32_DeviceGuard"))
+            using (var results = q.Get())
+                foreach (ManagementObject o in results)
+                {
+                    // Service 2 is Memory Integrity.
+                    var running = o["SecurityServicesRunning"] as uint[];
+                    integrity |= running != null && running.Contains(2u);
+                }
+        }
+        catch (ManagementException) { }  // Older Windows versions do not have this class.
+        return Logic.Blocker(Microsoft.Win32.Registry.GetValue(key, "VendorIdentifier", "") as string,
+            Microsoft.Win32.Registry.GetValue(key, "Identifier", "") as string, integrity);
     }
 
     Label Row(string title, int y)
@@ -264,17 +316,18 @@ class MainForm : Form
 
         string step = r.Known ? guide.Update(r, throttled, now) : null;
         replug.Text = guide.Running ? "Cancel" : "Replug Guide";
-        SetForce(Logic.CanForce(throttled, intel) && !guide.Running);
+        var next = Logic.ForceState(blocker, Installed(), throttled);
+        SetForce(guide.Running && next == Logic.Force.Ready ? Logic.Force.Waiting : next);
 
         double waited = (now - forcedAt).TotalSeconds;
         if (step != null) message.Text = step;
         else if (waited < 60 && throttled <= 0 && waited > 8) message.Text = "The throttling is gone. Restart Windows to undo the change.";
         else if (waited < 60) message.Text = "ThrottleStop is open. Uncheck BD PROCHOT there if it is checked, then press Save.";
-        else if (throttled > 0) message.Text = intel
-            ? "Throttled. Try the Replug Guide first."
-            : "Throttled. Try the Replug Guide. ThrottleStop supports Intel processors only.";
+        else if (throttled > 0) message.Text = "Throttled. Try the Replug Guide first.";
         else if (Logic.ChargeFault(r)) message.Text = "Plugged in but not charging. Try the Replug Guide.";
         else if (cpu.Count >= Logic.Window) message.Text = "Everything looks normal.";
+        else return;
+        if (blocker != null && step == null) message.Text += "\nThrottle Disabled: " + blocker;
     }
 
     void OnReplug()
@@ -298,14 +351,17 @@ class MainForm : Form
 
     void OnForce()
     {
-        string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ThrottleStop", "ThrottleStop.exe");
-        if (!File.Exists(exe))
+        string exe = ToolPath();
+        if (state == Logic.Force.GetTool)
         {
-            if (MessageBox.Show(this, "ThrottleStop is not set up yet. Put ThrottleStop.exe in this folder:\n\n" +
-                Path.GetDirectoryName(exe) + "\n\nOpen its download page now?", Text,
-                MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes) Process.Start(Page);
+            if (MessageBox.Show(this, "This laptop looks compatible. The only thing missing is ThrottleStop, a free tool from TechPowerUp.\n\n" +
+                "Its driver has a known security flaw (CVE-2025-7771) that malware has used, so get it only if the Replug Guide does not help.\n\n" +
+                "After downloading, put ThrottleStop.exe in this folder:\n" + Path.GetDirectoryName(exe) +
+                "\n\nOpen the download page?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Information,
+                MessageBoxDefaultButton.Button2) == DialogResult.Yes) Process.Start(Page);
             return;
         }
+        if (state != Logic.Force.Ready) return;
         if (MessageBox.Show(this, Question, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
             MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         try
@@ -343,19 +399,19 @@ static class Program
         SetProcessDPIAware();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        if (args.Length > 1 && args[0] == "--shot") { Shot(args[1], args.Length > 2); return 0; }
+        if (args.Length > 1 && args[0] == "--shot") { Shot(args[1], args.Length > 2 ? args[2] : null); return 0; }
         if (args.Length > 0 && args[0] == "--demo")
         {
-            var f = new MainForm(false);
+            var f = new MainForm(false, args.Length > 1 ? args[1] : "");
             f.Shown += delegate { Simulate(f); };
             Application.Run(f);
             return 0;
         }
         bool first;
-        using (var m = new Mutex(true, "GCB.IntelLaptopChargeDiagnostic", out first))
+        using (var m = new Mutex(true, "GCB.WindowsLaptopChargeDiagnostic", out first))
         {
-            if (!first) { MessageBox.Show("Intel Laptop Charge Diagnostic is already open."); return 0; }
-            Application.Run(new MainForm(true));
+            if (!first) { MessageBox.Show("Windows Laptop Charge Diagnostic is already open."); return 0; }
+            Application.Run(new MainForm(true, null));
         }
         return 0;
     }
@@ -366,13 +422,13 @@ static class Program
             f.Apply(new Reading { Known = true, Plugged = true, Percent = 49, Cpu = 30.0 }, DateTime.Now);
     }
 
-    static void Shot(string path, bool demo)
+    static void Shot(string path, string demo)
     {
-        using (var f = new MainForm(!demo))
+        using (var f = new MainForm(demo == null, demo))
         {
             f.Show();
-            if (demo) Simulate(f);
-            DateTime end = DateTime.Now.AddSeconds(demo ? 1 : 20);
+            if (demo != null) Simulate(f);
+            DateTime end = DateTime.Now.AddSeconds(demo != null ? 1 : 20);
             while (DateTime.Now < end) { Application.DoEvents(); Thread.Sleep(50); }
             using (var b = new Bitmap(f.Width, f.Height))
             {
@@ -394,9 +450,19 @@ static class Program
         check("full speed is not a clamp", Logic.ThrottledTo(new[] { 99.5, 99.5, 99.5, 99.5, 99.5, 99.5 }) == 0);
         check("too few samples", Logic.ThrottledTo(new[] { 30.0, 30.0 }) == 0);
         check("read errors are not a clamp", Logic.ThrottledTo(new[] { -1.0, -1, -1, -1, -1, -1 }) == 0);
-        check("button off when not throttled", !Logic.CanForce(0, true));
-        check("button on when throttled", Logic.CanForce(30, true));
-        check("button off without an Intel processor", !Logic.CanForce(30, false));
+        string i7 = Logic.Blocker("GenuineIntel", "Intel64 Family 6 Model 94 Stepping 3", false);
+        string ryzen = Logic.Blocker("AuthenticAMD", "AMD64 Family 23 Model 104 Stepping 1", false);
+        check("6th gen Intel is compatible", i7 == null);
+        check("11th gen Intel is compatible", Logic.Blocker("GenuineIntel", "Intel64 Family 6 Model 140 Stepping 1", false) == null);
+        check("12th gen Intel is blocked", Logic.Blocker("GenuineIntel", "Intel64 Family 6 Model 154 Stepping 3", false) != null);
+        check("Ryzen is blocked", ryzen != null);
+        check("unreadable processor is blocked", Logic.Blocker("GenuineIntel", null, false) != null);
+        check("Memory Integrity is blocked", Logic.Blocker("GenuineIntel", "Intel64 Family 6 Model 94 Stepping 3", true) != null);
+        check("blocked never points to the tool", Logic.ForceState(ryzen, false, 30) == Logic.Force.Disabled);
+        check("blocked stays off with the tool", Logic.ForceState(ryzen, true, 30) == Logic.Force.Disabled);
+        check("compatible without the tool points to it", Logic.ForceState(i7, false, 0) == Logic.Force.GetTool);
+        check("off when not throttled", Logic.ForceState(i7, true, 0) == Logic.Force.Waiting);
+        check("on when throttled", Logic.ForceState(i7, true, 30) == Logic.Force.Ready);
         check("full battery is not a fault", !Logic.ChargeFault(new Reading { Known = true, Plugged = true, Percent = 100 }));
 
         var t = new DateTime(2026, 1, 1);

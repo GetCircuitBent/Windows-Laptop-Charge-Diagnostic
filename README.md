@@ -1,5 +1,5 @@
-# Intel Laptop Charge Diagnostic
-A small Windows app for laptops that are plugged in but slow, not charging, or both. It shows what the charger, battery, and CPU are doing right now, and it helps clear the throttling.
+# Windows Laptop Charge Diagnostic
+A small app for Windows laptops that are plugged in but slow, not charging, or both. It shows what the charger, battery, and CPU are doing right now, and it helps clear the throttling.
 
 ![The app showing a throttled laptop, using simulated readings](Images/Throttled.png)
 
@@ -13,18 +13,33 @@ Some laptops slow the CPU sharply and refuse to charge when they cannot identify
 
 ## What the Buttons Do
 - **Replug Guide** walks you through unplugging and reconnecting the charger, then checks whether it worked. Try this first. It is the only option here that can also restore charging.
-- **Remove Throttling** starts [ThrottleStop](https://www.techpowerup.com/download/techpowerup-throttlestop/), a separate program that can make the CPU ignore the slowdown signal. The button stays gray unless the CPU is throttled, and it asks before doing anything.
+- **Remove Throttling** starts [ThrottleStop](https://www.techpowerup.com/download/techpowerup-throttlestop/), a separate program that can make the CPU ignore the slowdown signal. It asks before doing anything.
+
+The Remove Throttling button changes to match the laptop:
+
+| Button | Meaning |
+|---|---|
+| **Remove Throttling** (orange) | The CPU is throttled and ThrottleStop is ready |
+| **Remove Throttling** (gray) | Nothing to remove right now |
+| **Get ThrottleStop** | The laptop looks compatible, and ThrottleStop is the only thing missing |
+| **Throttle Disabled** | This feature cannot be used on this laptop; the app says why |
 
 ## Compatibility
 | Feature | Works On |
 |---|---|
 | Status display and Replug Guide | Windows laptops that report battery status to Windows, any brand |
-| Remove Throttling | Intel processors only; generally 11th generation and older |
+| Remove Throttling | Intel Core processors, 11th generation and older, with Windows Memory Integrity off |
+
+- **Windows 10:** tested
+- **Windows 11:** should work, but has not been tested
+- **Windows 7 and older:** not supported
 
 Nothing in the app is specific to one brand or model. It has been tested on **one** laptop so far: an Alienware 15 R2 with an Intel Core i7-6700HQ and Windows 10. Reports from other laptops are welcome.
 
+If Memory Integrity is on, leave it on. It protects Windows, and that matters more than this feature.
+
 ## Install
-There is nothing to install. The app builds with the compiler that is already part of Windows.
+There is nothing to install. The app builds with the compiler that is already part of 64-bit Windows.
 
 1. Download this repo and unzip it.
 2. In PowerShell, from that folder, run:
@@ -45,7 +60,7 @@ ThrottleStop is not included here.
 2. Put `ThrottleStop.exe` in a folder named `ThrottleStop`, next to `ChargeDiagnostic.exe`.
 3. The first time you use the button, uncheck **BD PROCHOT** in ThrottleStop and press **Save**.
 
-Restarting Windows turns the signal back on. Windows virtualization-based security may stop ThrottleStop from working.
+Restarting Windows turns the signal back on. Other Windows security features may still stop ThrottleStop from working.
 
 ## Known Limits
 - Remove Throttling has not yet been tested on a laptop that was actually throttled.
